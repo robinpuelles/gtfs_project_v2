@@ -11,14 +11,22 @@ def get_stop_schedule(gtfs: GTFSData, stop_id: str, on_date: date) -> pl.DataFra
 
     Joins stop_times → trips → routes to enrich each departure with line name and headsign.
     Only trips whose service_id is active on on_date are included.
+
+    stop_id may be a parent station (location_type=1) or a platform (location_type=0).
+    Parent stations are resolved to their child platform stop_ids before querying stop_times,
+    since stop_times are only associated with platforms.
     """
+    # Resolve parent station to its child platform stop_ids
+    children = gtfs.stops.filter(pl.col("parent_station") == stop_id)["stop_id"]
+    stop_ids = children if len(children) > 0 else pl.Series([stop_id])
+
     active_services = get_active_service_ids(gtfs.calendar, gtfs.calendar_dates, on_date)
 
     # Filter trips to only those running on this date
     active_trips = gtfs.trips.filter(pl.col("service_id").is_in(active_services))
 
     return (
-        gtfs.stop_times.filter(pl.col("stop_id") == stop_id)
+        gtfs.stop_times.filter(pl.col("stop_id").is_in(stop_ids))
         .join(active_trips, on="trip_id")
         .join(gtfs.routes.select(["route_id", "route_short_name", "route_long_name", "route_color"]), on="route_id")
         .select([
