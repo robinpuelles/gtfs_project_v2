@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -29,6 +30,18 @@ stations = (
     .sort("stop_name")
 )
 name_to_id = dict(zip(stations["stop_name"].to_list(), stations["stop_id"].to_list()))
+all_station_names = stations["stop_name"].to_list()
+
+
+def _normalize(text: str) -> str:
+    # NFD splits accented characters into base + combining mark; we then drop the marks
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text)
+        if unicodedata.category(c) != "Mn"
+    ).lower()
+
+
+normalized_names = {name: _normalize(name) for name in all_station_names}
 
 
 def _to_date(date_int: int) -> date:
@@ -48,7 +61,16 @@ max_date = _to_date(max(
 col_left, col_right = st.columns([1, 2])
 
 with col_left:
-    selected_name = st.selectbox("Station", stations["stop_name"].to_list())
+    search_query = st.text_input("Search station", placeholder="e.g. chatelet, epinay…")
+    filtered_names = (
+        [n for n in all_station_names if _normalize(search_query) in normalized_names[n]]
+        if search_query
+        else all_station_names
+    )
+    if not filtered_names:
+        st.warning("No station matches your search.")
+        st.stop()
+    selected_name = st.selectbox("Station", filtered_names)
     selected_date = st.date_input(
         "Date",
         value=min(date.today(), max_date),
