@@ -88,14 +88,13 @@ with col_right:
 
     # One representative trip per route serving this station on this date
     if not schedule.is_empty():
-        COLORS = ["tomato", "steelblue", "seagreen", "mediumpurple", "darkorange", "crimson"]
         representative_trips = (
             schedule
             .group_by("route_short_name")
-            .agg(pl.col("trip_id").first())
+            .agg(pl.col("trip_id").first(), pl.col("route_color").first())
         )
-        for i, row in enumerate(representative_trips.iter_rows(named=True)):
-            color = COLORS[i % len(COLORS)]
+        for row in representative_trips.iter_rows(named=True):
+            color = f"#{row['route_color']}" if row["route_color"] else "#888888"
             trip_shape = get_trip_shape(gtfs, row["trip_id"])
             coords = list(zip(trip_shape["stop_lat"].to_list(), trip_shape["stop_lon"].to_list()))
 
