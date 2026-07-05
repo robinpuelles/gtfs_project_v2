@@ -7,7 +7,7 @@ import polars as pl
 import streamlit as st
 from streamlit.components.v1 import html as st_html
 
-from gtfs_project import load_gtfs, get_stop_schedule, get_trip_shape
+from gtfs_project import load_gtfs, get_stop_schedule, get_trip_shape, get_route_edges
 
 DATA_DIR = Path("data/raw/gtfs_transilien")
 
@@ -108,29 +108,39 @@ with col_right:
 
     m = folium.Map(location=[lat, lon], zoom_start=11, tiles="CartoDB positron")
 
-    # One representative trip per route serving this station on this date
+    # Full topology of each route serving this station, drawn as individual edges
     if not schedule.is_empty():
-        representative_trips = (
+        routes_to_draw = (
             schedule
+            .filter(pl.col("route_type") == 2)
             .group_by("route_short_name")
-            .agg(pl.col("trip_id").first(), pl.col("route_color").first())
+            .agg(pl.col("route_id").first(), pl.col("route_color").first())
         )
-        for row in representative_trips.iter_rows(named=True):
+        for row in routes_to_draw.iter_rows(named=True):
             color = f"#{row['route_color']}" if row["route_color"] else "#888888"
-            trip_shape = get_trip_shape(gtfs, row["trip_id"])
-            coords = list(zip(trip_shape["stop_lat"].to_list(), trip_shape["stop_lon"].to_list()))
+            edges = get_route_edges(gtfs, row["route_id"])
 
-            folium.PolyLine(coords, color=color, weight=3, tooltip=row["route_short_name"]).add_to(m)
-
-            for stop in trip_shape.iter_rows(named=True):
-                folium.CircleMarker(
-                    location=[stop["stop_lat"], stop["stop_lon"]],
-                    radius=4,
-                    popup=f"{stop['stop_name']} — dep {stop['departure_time']}",
+            seen_stops = set()
+            for edge in edges.iter_rows(named=True):
+                folium.PolyLine(
+                    [(edge["lat_a"], edge["lon_a"]), (edge["lat_b"], edge["lon_b"])],
                     color=color,
-                    fill=True,
-                    fill_opacity=0.8,
+                    weight=3,
+                    tooltip=row["route_short_name"],
                 ).add_to(m)
+
+                for side in (("stop_a", "name_a", "lat_a", "lon_a"), ("stop_b", "name_b", "lat_b", "lon_b")):
+                    sid, name, lat_k, lon_k = side
+                    if edge[sid] not in seen_stops:
+                        seen_stops.add(edge[sid])
+                        folium.CircleMarker(
+                            location=[edge[lat_k], edge[lon_k]],
+                            radius=4,
+                            popup=edge[name],
+                            color=color,
+                            fill=True,
+                            fill_opacity=0.8,
+                        ).add_to(m)
 
     # Selected station marker on top
     folium.Marker(

@@ -28,14 +28,16 @@ def get_stop_schedule(gtfs: GTFSData, stop_id: str, on_date: date) -> pl.DataFra
     return (
         gtfs.stop_times.filter(pl.col("stop_id").is_in(stop_ids))
         .join(active_trips, on="trip_id")
-        .join(gtfs.routes.select(["route_id", "route_short_name", "route_long_name", "route_color"]), on="route_id")
+        .join(gtfs.routes.select(["route_id", "route_short_name", "route_long_name", "route_color", "route_type"]), on="route_id")
         .select([
             "departure_time",
             "arrival_time",
             "trip_headsign",
+            "route_id",
             "route_short_name",
             "route_long_name",
             "route_color",
+            "route_type",
             "trip_id",
             "direction_id",
         ])
